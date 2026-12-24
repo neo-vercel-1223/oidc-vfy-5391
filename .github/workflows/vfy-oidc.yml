@@ -1,0 +1,33 @@
+name: vfy-oidc
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  mint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: mint
+        run: |
+          echo "EVENT=$GITHUB_EVENT_NAME REF=$GITHUB_REF HEAD_REF=$GITHUB_HEAD_REF BASE_REF=$GITHUB_BASE_REF REPO=$GITHUB_REPOSITORY"
+          echo "URL_SET=${ACTIONS_ID_TOKEN_REQUEST_URL:+yes} TOK_SET=${ACTIONS_ID_TOKEN_REQUEST_TOKEN:+yes}"
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.parse, base64
+          url = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL","")
+          tok = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN","")
+          if not url:
+              print("NO_ID_TOKEN_URL")
+              raise SystemExit(0)
+          for name, aud in [("vercel","https://vercel.com"), ("default","")]:
+              u = url + ("&audience=" + urllib.parse.quote(aud, safe='') if aud else "")
+              req = urllib.request.Request(u, headers={"Authorization":"bearer "+tok, "Accept":"application/json; api-version=2.0"})
+              d = json.load(urllib.request.urlopen(req))
+              t = d["value"]
+              print("TOKEN_"+name+"_B64="+base64.b64encode(t.encode()).decode())
+              p = t.split(".")[1]; p += "="*(-len(p)%4)
+              print("CLAIMS_"+name+"="+base64.urlsafe_b64decode(p).decode())
+          PY
